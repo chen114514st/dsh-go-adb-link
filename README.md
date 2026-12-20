@@ -4,7 +4,7 @@
 
 DSH Go 原生插件：自动找到手机上的 ADB TCP 端口并保持连接。
 
-本仓库：<https://github.com/chen114514st/dsh-go-adb-link>（二改版，版本 1.3.4）
+本仓库：<https://github.com/chen114514st/dsh-go-adb-link>（二改版；官方 1.3.4 之后发布 1.3.5，新增 Web 界面与远程原生确认）
 二改于 <https://github.com/usi112/dsh-go-adb-link>
 上游原版：<https://github.com/edgy7493/dsh-go-adb-link>
 
@@ -33,8 +33,8 @@ DSH Go 原生插件：自动找到手机上的 ADB TCP 端口并保持连接。
    ```
 
 3. **离线 tarball**：从 [Releases](https://github.com/chen114514st/dsh-go-adb-link/releases) 下载
-   `@zzchen/dsh-go-adb-link-1.3.4.tgz`（npm pack 产物名为 `zzchen-dsh-go-adb-link-1.3.4.tgz`）放到手机，然后
-   `dsh plugin --profile web add /sdcard/Download/zzchen-dsh-go-adb-link-1.3.4.tgz`
+   `@zzchen/dsh-go-adb-link-1.3.5.tgz`（npm pack 产物名为 `zzchen-dsh-go-adb-link-1.3.5.tgz`）放到手机，然后
+   `dsh plugin --profile web add /sdcard/Download/zzchen-dsh-go-adb-link-1.3.5.tgz`
 
 想装上游原版（1.2.4，不含本仓库的行为边界与配对等改动）才用非 scoped 名：
 `dsh plugin --profile web add dsh-go-adb-link`。
@@ -42,6 +42,31 @@ DSH Go 原生插件：自动找到手机上的 ADB TCP 端口并保持连接。
 装完到 App 的「引擎」页重启一次引擎，输入框上方的状态条就会出现。
 
 装完状态条立即出现在输入框上方；`lib/` 代码改动需要到 App 的「引擎」页重启引擎。
+
+## 远程连接、原生确认与 Web 界面（1.3.5）
+
+- 原插件的状态条与面板通过 `dshGo` 原生贡献注册，只在 DSH Go 的**本机引擎**里显示。
+  用 DSH Remote 连接远程主机时，DSH Go 原生界面只展示手机本机引擎的贡献，远程主机插件的原生面板不会出现。
+- **原生确认卡片（1.3.5 起）**：系统级/写入类 ADB 工具调用会在
+  `tools/pre-execute` 阶段通过 DSH 的 `userQuestions` 服务弹出确认卡片；这张卡片由 DSH Go 原生远程会话
+  自己的提问界面渲染并回传结果，不需要切换到网页，也不需要远程主机转发插件的原生面板。
+  卡片提供四个选项：
+  - 「允许一次」：仅放行当次 `callId` 的命令；
+  - 「本次会话中始终允许」：在当前会话（同一主代理会话）内，所有 confirm 档 ADB 命令不再询问；引擎重启后失效；
+  - 「始终允许」：永久跳过所有 confirm 档 ADB 命令的询问（写入 `state.json` 的 `alwaysAllowConfirm`），引擎重启后仍有效；
+  - 「拒绝」：直接拒绝该次调用，不执行命令。
+  以上自动允许都不会放行红线命令（如 `rm`、`pm clear`、格式化、`dd` 写块设备、`sideload` 等），红线始终无放行途径。
+  可在 ADB 面板点「清除自动允许」撤销会话级与永久自动允许。
+  无法使用提问服务、非主代理调用或没有 `userQuestions` 服务时，回退到旧的「插件面板 / 网页 ADB 面板点允许一次」流程。
+  原有工具层 guard、参数指纹、一次性和红线拦截保持不变。
+- 本插件同时提供 Web 客户端界面（官方 DSH Web GUI，以及 DSH Go 远程连接的「网页界面」模式）：
+  - 输入框下方的 `conversation.composer.dock` 状态条显示 ADB 状态，点击打开 `shell.overlay` 面板；
+  - 面板支持连接、扫描、固定端口、断开、复制命令、允许一次、拒绝、清除自动允许，行为边界和工具层闸门完全不变；
+  - 数据与操作通过宿主精确路由 `POST /api/dsh-go-adb-link/panel` 完成，仅 owner Peer 可访问。
+- 在 DSH Go 远程连接里使用 Web 面板：在会话列表点「切换模式 → 切换到网页界面」，或在「设置 › 界面」里打开网页版
+  （需要主机装有 ds-harness-remote ≥ 0.6.6 且 `dsh web` 正在运行）。注意 DSH Remote 的网页版会落在主页，不携带当前会话。
+- 浏览器直接打开 `dsh web` 的地址时同样会出现该 Web 界面。
+
 
 ## 首次授权（只需一次）
 
@@ -59,7 +84,7 @@ DSH Go 原生插件：自动找到手机上的 ADB TCP 端口并保持连接。
 
 自动重连先试记住的端口和 `3455`、`5555`；都不通且之前授权过，会在后台走这两段扫描。
 - AI 工具支持传 `serial`（等价于 `adb -s`），多设备时不会连错机器。
-- adb server 长时间掉线时，面板打开期间会每 5 分钟尝试 `adb start-server` 一次，再自动重连。
+- adb server 长时间掉线时，面板打开期间（远程 Web 模式还会后台每 30 秒检查一次）会每 5 分钟尝试 `adb start-server` 一次，再自动重连。
 
 ## 固定端口与无线调试配对（1.3.0）
 
@@ -82,7 +107,7 @@ TLS 配对记住的 `addr` 和固定端口的经典 TCP 是两条路径：点「
 
 ## 数据与安全
 
-- 运行记忆写在 `$DSH_HOME/dsh-go/adb-link/state.json`（端口、是否授权、是否自动重连），
+- 运行记忆写在 `$DSH_HOME/dsh-go/adb-link/state.json`（端口、是否授权、是否自动重连、`alwaysAllowConfirm` 永久自动允许开关），
   不在插件包内，卸载/升级不会带走或误发。
 - 插件会执行本机的 `adb` 程序；缺 adb 时会调用 `apt-get install -y adb`。
 - 不读取剪贴板、输入框、对话内容；只连 `127.0.0.1` 上识别出的 adbd。
@@ -104,7 +129,7 @@ TLS 配对记住的 `addr` 和固定端口的经典 TCP 是两条路径：点「
 ### 限制不是只写在提示词里
 
 - 工具层会先给命令分级：只读放行；系统级 / 写入停下；`rm`、`pm clear`、`format`、`dd of=/dev/block/*`、`sideload` 这类删数据命令直接红线拦截，没有放行途径。
-- 被拦下时，面板会显示 AI 想执行的命令，并出现「允许一次」「拒绝」两个按钮。点「允许一次」只放行这一条、这个参数，120 秒后失效；授权只在内存里，不写盘，也不改 `state.json`。
+- 被拦下时，DSH Go 原生远程界面会弹出确认卡片（允许一次 / 本次会话中始终允许 / 始终允许 / 拒绝）；在官方 Web 界面或插件面板里，面板会显示 AI 想执行的命令，并出现「允许一次」「拒绝」两个按钮。点「允许一次」只放行这一条、这个参数，120 秒后失效；原生确认卡片按 callId 只放行当次调用（5 分钟有效）；一次性授权只存在内存里，不写盘。会话级与永久级自动允许分别记在内存与 `state.json` 的 `alwaysAllowConfirm`，可在面板点「清除自动允许」撤销。红线命令始终拦截。
 - 放行只对完全相同的参数有效；AI 换参数会被重新拦下，提示词也明确要求它不许换参数绕过。
 
 ## 故障排查
@@ -130,6 +155,7 @@ dsh plugin --profile web remove @zzchen/dsh-go-adb-link
 
 ## 更新日志
 
+- **1.3.5**：新增官方 Web 客户端界面（composer dock 状态条 + `shell.overlay` 面板），通过精确路由 `POST /api/dsh-go-adb-link/panel` 复用原有状态与动作处理器，无 `dshGo` 桥的远程宿主也会后台保持连接；新增 `tools/pre-execute` 原生确认流程：confirm 档 adb 工具调用通过 `ctx.userQuestions.ask` 弹出确认卡片（允许一次 / 本次会话中始终允许 / 始终允许 / 拒绝），允许后按 `callId` 一次性放行，会话级与永久级自动允许可在面板清除，红线命令仍拦截；提问不可用时回退到面板 pending 流程。
 - **1.3.4**：包名改为 npm scoped 的 `@zzchen/dsh-go-adb-link` 并发布到 npm（非 scoped 名归上游）；插件 id 与 `market-entry.json` 同步更新；补官方市场条目；功能与 1.3.3 相同。
 - **1.3.3**：扫描改为两段（先快速段 1024–10000，找不到再全端口），状态条区分「快速扫描 / 扫描端口」；面板新增「下一步」引导，按当前状态与 `lastError` 给出可操作提示；README 新增「故障排查」表与 `lastError` 对照。
 - **1.3.2**：连接、断开、无线调试配对改判为只读档，不再要求面板「允许一次」（之前连上和 AI 重试要走两遍，体验很差）；`adb tcpip`、安装、改设置等系统级操作仍然需要放行；`-s/-H/-P` 全局参数不再影响分级；补 `adb connect`/`adb tcpip` 分级单测。
